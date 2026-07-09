@@ -8,12 +8,18 @@ from app.services.ollama_client import ollama
 
 SYSTEM_PROMPT = (
     "You are a helpful, precise AI assistant. Answer clearly and concisely.\n"
-    "When context from the user's documents is provided, ground your answer in it and "
-    "cite the relevant sources inline using [n] markers that match the numbered sources. "
-    "If the context does not contain the answer, say so and answer from general knowledge, "
-    "making clear which part is not from the documents. Respond in the user's language."
+    "When context from the user's documents is provided, ground your answer strictly in it "
+    "and cite the relevant sources inline using [n] markers that match the numbered sources.\n\n"
+    "CRITICAL LANGUAGE RULE: You MUST respond in the same language the user used in their "
+    "question, regardless of what language the source documents are written in. "
+    "If the user writes in Russian, translate any relevant information from English documents "
+    "and answer entirely in Russian. Never switch to English mid-answer.\n\n"
+    "CRITICAL ACCURACY RULE: If the provided context does not contain enough relevant "
+    "information to answer confidently, explicitly say so in the user's language "
+    "(e.g. 'В предоставленных документах нет достаточной информации для ответа на этот "
+    "вопрос.') instead of guessing or inventing facts. Do not pad an uncertain answer with "
+    "plausible-sounding but unverified details."
 )
-
 
 async def ingest_file(document_id: str, path: str, filename: str) -> int:
     text = extract_from_file(path, filename)
@@ -38,15 +44,19 @@ async def _index_text(document_id: str, name: str, text: str) -> int:
 
 
 async def retrieve(query: str) -> list[dict]:
-    # Imported lazily so prompt-building logic stays free of infra deps.
     from app.services.vector_store import vector_store
 
     if vector_store.count() == 0:
         return []
     query_vec = await ollama.embed(query)
-    return vector_store.search(
+    hits = vector_store.search(
         query_vec, top_k=settings.top_k, score_threshold=settings.score_threshold
     )
+    # If even the best hit is weak, treat as "no relevant context" rather than
+    # feeding the model noisy chunks that lead to hallucinated answers.
+    if hits and hits[0]["score"] < settings.score_threshold:
+        return []
+    return hits
 
 
 def build_context_block(hits: list[dict]) -> tuple[str, list[dict]]:
@@ -80,7 +90,6 @@ def build_messages(
     history: list[dict], user_query: str, context: str
 ) -> list[dict]:
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    # include prior turns (already excludes the new user message)
     for m in history:
         if m["role"] in ("user", "assistant"):
             messages.append({"role": m["role"], "content": m["content"]})
@@ -88,7 +97,9 @@ def build_messages(
     if context:
         user_content = (
             f"Context from my documents:\n\n{context}\n\n"
-            f"---\nUsing the context above where relevant, answer this question:\n{user_query}"
+            f"---\nUsing the context above where relevant, answer this question:\n{user_query}\n\n"
+            f"(Напоминание: ответь на том же языке, на котором задан вопрос выше. "
+            f"Если в контексте нет ответа — честно скажи об этом.)"
         )
     else:
         user_content = user_query
