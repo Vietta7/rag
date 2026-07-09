@@ -41,6 +41,31 @@ class OllamaClient:
             out.append(await self.embed(t, model=model))
         return out
 
+    async def chat(
+        self,
+        messages: list[dict],
+        model: str | None = None,
+        tools: list[dict] | None = None,
+        temperature: float = 0.4,
+    ) -> dict:
+        """Non-streaming chat. Returns the full assistant message dict."""
+        model = model or settings.chat_model
+        payload: dict = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "options": {"temperature": temperature},
+        }
+        if tools:
+            payload["tools"] = tools
+        async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
+            r = await client.post(f"{self.base_url}/api/chat", json=payload)
+            r.raise_for_status()
+            data = r.json()
+        if data.get("error"):
+            raise RuntimeError(data["error"])
+        return data.get("message", {})
+
     async def chat_stream(
         self,
         messages: list[dict],

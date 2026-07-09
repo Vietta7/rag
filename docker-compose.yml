@@ -12,11 +12,23 @@ services:
       timeout: 5s
       retries: 5
 
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      SEARXNG_BASE_URL: "http://localhost:8080/"
+    ports:
+      - "8080:8080"
+
   backend:
     build: ./backend
     restart: unless-stopped
     depends_on:
       qdrant:
+        condition: service_started
+      searxng:
         condition: service_started
     environment:
       # Talk to Ollama running on the HOST machine
@@ -26,6 +38,7 @@ services:
       EMBED_DIM: "768"
       QDRANT_URL: "http://qdrant:6333"
       QDRANT_COLLECTION: "documents"
+      SEARXNG_URL: "http://searxng:8080"
     extra_hosts:
       # Makes host.docker.internal work on Linux
       - "host.docker.internal:host-gateway"

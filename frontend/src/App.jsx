@@ -14,6 +14,7 @@ export default function App() {
   const [models, setModels] = useState([]);
   const [model, setModel] = useState("");
   const [useRag, setUseRag] = useState(true);
+  const [useWeb, setUseWeb] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
 
   const abortRef = useRef(null);
@@ -60,7 +61,7 @@ export default function App() {
 
     setInput("");
     const userMsg = { id: "tmp-u", role: "user", content: text, sources: [] };
-    const assistantMsg = { id: "tmp-a", role: "assistant", content: "", sources: [] };
+    const assistantMsg = { id: "tmp-a", role: "assistant", content: "", sources: [], steps: [] };
     setMessages((m) => [...m, userMsg, assistantMsg]);
     setStreaming(true);
 
@@ -68,36 +69,73 @@ export default function App() {
     abortRef.current = controller;
     let convId = activeId;
 
+    const updateLast = (patch) =>
+      setMessages((m) => {
+        const copy = [...m];
+        const last = copy[copy.length - 1];
+        copy[copy.length - 1] = typeof patch === "function" ? patch(last) : { ...last, ...patch };
+        return copy;
+      });
+
     await streamChat(
-      { conversationId: activeId, message: text, model, useRag },
+      { conversationId: activeId, message: text, model, useRag, useWeb },
       {
         signal: controller.signal,
         onMeta: (meta) => {
           convId = meta.conversation_id;
-          setMessages((m) => {
-            const copy = [...m];
-            copy[copy.length - 1] = { ...copy[copy.length - 1], sources: meta.sources || [] };
-            return copy;
+          updateLast((last) => ({ ...last, sources: meta.sources || [] }));
+        },
+        onToolCall: (tc) => {
+          updateLast((last) => ({
+            ...last,
+            steps: [
+              ...(last.steps || []),
+              { name: tc.name, query: tc.arguments?.query, url: tc.arguments?.url, status: "running" },
+            ],
+          }));
+        },
+        onToolResult: (tr) => {
+          updateLast((last) => {
+            const steps = [...(last.steps || [])];
+            for (let i = steps.length - 1; i >= 0; i--) {
+              if (steps[i].name === tr.name && steps[i].status === "running") {
+                steps[i] = {
+                  ...steps[i],
+                  status: "done",
+                  results: tr.payload?.results,
+                  title: tr.payload?.title,
+                  url: tr.payload?.url || steps[i].url,
+                  chars: tr.payload?.chars,
+                };
+                break;
+              }
+            }
+            return { ...last, steps };
           });
+        },
+        onWebSources: (srcs) => {
+          updateLast((last) => ({
+            ...last,
+            sources: [
+              ...(last.sources || []),
+              ...srcs.map((s, i) => ({
+                index: (last.sources?.length || 0) + i + 1,
+                document_name: s.title || s.url,
+                url: s.url,
+                snippet: "",
+                score: null,
+              })),
+            ],
+          }));
         },
         onToken: (tok) => {
-          setMessages((m) => {
-            const copy = [...m];
-            const last = copy[copy.length - 1];
-            copy[copy.length - 1] = { ...last, content: last.content + tok };
-            return copy;
-          });
+          updateLast((last) => ({ ...last, content: last.content + tok }));
         },
         onError: (err) => {
-          setMessages((m) => {
-            const copy = [...m];
-            const last = copy[copy.length - 1];
-            copy[copy.length - 1] = {
-              ...last,
-              content: last.content + `\n\n⚠️ Ошибка: ${err.message}`,
-            };
-            return copy;
-          });
+          updateLast((last) => ({
+            ...last,
+            content: last.content + `\n\n⚠️ Ошибка: ${err.message}`,
+          }));
         },
         onDone: async () => {
           setStreaming(false);
@@ -139,6 +177,14 @@ export default function App() {
               />
               Поиск по документам
             </label>
+            <label className="rag-toggle">
+              <input
+                type="checkbox"
+                checked={useWeb}
+                onChange={(e) => setUseWeb(e.target.checked)}
+              />
+              🌐 Интернет
+            </label>
             <select value={model} onChange={(e) => setModel(e.target.value)}>
               {models.map((m) => (
                 <option key={m} value={m}>
@@ -165,6 +211,7 @@ export default function App() {
               role={m.role}
               content={m.content}
               sources={m.sources}
+              steps={m.steps}
               streaming={streaming && i === messages.length - 1 && m.role === "assistant"}
             />
           ))}

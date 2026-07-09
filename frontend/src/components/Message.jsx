@@ -4,13 +4,17 @@ import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import Sources from "./Sources.jsx";
+import AgentSteps from "./AgentSteps.jsx";
 
-export default function Message({ role, content, sources, streaming }) {
+export default function Message({ role, content, sources, steps, streaming }) {
   const isUser = role === "user";
   return (
     <div className={`msg ${isUser ? "msg-user" : "msg-assistant"}`}>
       <div className="msg-avatar">{isUser ? "Я" : "AI"}</div>
       <div className="msg-body">
+        {!isUser && steps?.length > 0 && (
+          <AgentSteps steps={steps} running={streaming && !content} />
+        )}
         {isUser ? (
           <div className="msg-text plain">{content}</div>
         ) : (

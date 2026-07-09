@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.api import chat, conversations, documents, models
+from app.api import chat, conversations, documents, models, config
 
 app = FastAPI(title="Local ChatGPT + RAG", version="1.0.0")
 
@@ -22,6 +22,7 @@ app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(documents.router)
 app.include_router(models.router)
+app.include_router(config.router)
 
 
 @app.get("/api/health")

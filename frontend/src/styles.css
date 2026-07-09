@@ -405,3 +405,66 @@ body {
   .sidebar { width: 210px; }
   .msg, .chat-input { padding-left: 12px; padding-right: 12px; }
 }
+
+/* ---------- Agent steps ---------- */
+.agent-steps {
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+.steps-toggle {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+.steps-list {
+  padding: 0 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.step-item {
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.step-icon { font-size: 14px; }
+.step-label { font-weight: 600; }
+.step-spinner { animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+.step-check { color: var(--green); }
+.step-detail {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.step-detail em { color: var(--text); font-style: normal; }
+.step-detail a { color: var(--accent); }
+.step-results {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+.step-result-link {
+  font-size: 12.5px;
+  color: var(--accent);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-result-link:hover { text-decoration: underline; }

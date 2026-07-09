@@ -46,8 +46,8 @@ export const api = {
  * Callbacks: onMeta, onToken, onError, onDone
  */
 export async function streamChat(
-  { conversationId, message, model, useRag },
-  { onMeta, onToken, onError, onDone, signal }
+  { conversationId, message, model, useRag, useWeb },
+  { onMeta, onToken, onError, onDone, onToolCall, onToolResult, onWebSources, signal }
 ) {
   const res = await fetch(`${BASE}/chat`, {
     method: "POST",
@@ -57,6 +57,7 @@ export async function streamChat(
       message,
       model,
       use_rag: useRag,
+      use_web: useWeb,
     }),
     signal,
   });
@@ -96,6 +97,9 @@ export async function streamChat(
       }
       if (event === "meta") onMeta?.(parsed);
       else if (event === "token") onToken?.(parsed.content);
+      else if (event === "tool_call") onToolCall?.(parsed);
+      else if (event === "tool_result") onToolResult?.(parsed);
+      else if (event === "web_sources") onWebSources?.(parsed.sources);
       else if (event === "error") onError?.(new Error(parsed.message));
       else if (event === "done") onDone?.(parsed);
     }

@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://qdrant:6333"
     qdrant_collection: str = "documents"
 
+    # --- Web search (SearXNG) ---
+    searxng_url: str = "http://searxng:8080"
+    web_search_results: int = 5
+    fetch_page_max_chars: int = 6000
+
+    # --- Agent ---
+    agent_max_steps: int = 6
+
     # --- Storage ---
     data_dir: str = "/data"
     sqlite_path: str = "/data/app.db"

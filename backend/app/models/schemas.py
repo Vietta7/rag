@@ -9,6 +9,7 @@ class ChatRequest(BaseModel):
     message: str
     model: str | None = None
     use_rag: bool = True
+    use_web: bool = False
 
 
 class RenameRequest(BaseModel):
