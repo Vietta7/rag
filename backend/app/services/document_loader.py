@@ -1,28 +1,48 @@
-"""Extract plain text from various document formats and web pages."""
+"""Extract and normalize documents into clean Markdown before embedding."""
 from __future__ import annotations
 
 import csv
-import io
 import json
+import logging
 from pathlib import Path
 
 import httpx
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from docx import Document as DocxDocument
+from markitdown import MarkItDown
+
+logger = logging.getLogger(__name__)
 
 TEXT_EXTS = {".txt", ".md", ".markdown", ".rst"}
 CODE_EXTS = {
     ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".java", ".c", ".cpp", ".h",
     ".rs", ".rb", ".php", ".sh", ".yml", ".yaml", ".toml", ".ini", ".sql", ".html", ".css",
 }
+# Форматы, которые конвертируем через markitdown (сохраняет таблицы, заголовки, списки)
+MARKITDOWN_EXTS = {".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".html", ".htm"}
+
+_md_converter = MarkItDown()
 
 
 class UnsupportedFileError(Exception):
     pass
 
 
-def extract_from_pdf(path: str) -> str:
+# ─────────────────────── Основной путь: markitdown ───────────────────────
+
+def convert_with_markitdown(path: str) -> str:
+    """Конвертирует файл в чистый Markdown с сохранением структуры и таблиц."""
+    result = _md_converter.convert(path)
+    text = (result.text_content or "").strip()
+    if not text:
+        raise ValueError("markitdown returned empty content")
+    return text
+
+
+# ─────────────────────── Fallback: старые парсеры ───────────────────────
+
+def extract_from_pdf_fallback(path: str) -> str:
     reader = PdfReader(path)
     parts = []
     for page in reader.pages:
@@ -32,10 +52,9 @@ def extract_from_pdf(path: str) -> str:
     return "\n\n".join(parts)
 
 
-def extract_from_docx(path: str) -> str:
+def extract_from_docx_fallback(path: str) -> str:
     doc = DocxDocument(path)
     parts = [p.text for p in doc.paragraphs if p.text.strip()]
-    # include tables
     for table in doc.tables:
         for row in table.rows:
             cells = [c.text.strip() for c in row.cells if c.text.strip()]
@@ -63,19 +82,34 @@ def extract_from_text(path: str) -> str:
     return Path(path).read_text(encoding="utf-8", errors="replace")
 
 
+# ─────────────────────── Точка входа ───────────────────────
+
 def extract_from_file(path: str, filename: str) -> str:
+    """
+    Приводит документ к чистому Markdown/тексту перед разбивкой на чанки и эмбеддингом.
+    Приоритет: markitdown (сохраняет таблицы и структуру) -> fallback на старые парсеры.
+    """
     ext = Path(filename).suffix.lower()
-    if ext == ".pdf":
-        return extract_from_pdf(path)
-    if ext == ".docx":
-        return extract_from_docx(path)
+
+    if ext in MARKITDOWN_EXTS:
+        try:
+            return convert_with_markitdown(path)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("markitdown failed for %s (%s), falling back", filename, exc)
+            if ext == ".pdf":
+                return extract_from_pdf_fallback(path)
+            if ext == ".docx":
+                return extract_from_docx_fallback(path)
+            raise UnsupportedFileError(f"Failed to process {ext}: {exc}") from exc
+
     if ext == ".csv":
         return extract_from_csv(path)
     if ext == ".json":
         return extract_from_json(path)
     if ext in TEXT_EXTS or ext in CODE_EXTS:
         return extract_from_text(path)
-    # Fallback: try to read as text
+
+    # Fallback: попробовать как обычный текст
     try:
         return extract_from_text(path)
     except Exception as exc:  # noqa: BLE001
